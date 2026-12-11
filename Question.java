@@ -1,0 +1,84 @@
+/**
+ * One multiple-choice question in the quiz bank.
+ *
+ * A question has its text, exactly four options (A, B, C, D),
+ * the letter of the correct option, a category (for example "Java")
+ * and a difficulty ("Easy", "Medium" or "Hard").
+ */
+public class Question {
+    private final String text;
+    private final String[] options; // always length 4, index 0 = A ... 3 = D
+    private final char correctOption; // 'A', 'B', 'C' or 'D'
+    private final String category;
+    private final String difficulty;
+
+    public Question(String text, String[] options, char correctOption,
+                    String category, String difficulty) {
+        if (text == null || text.isBlank()) {
+            throw new IllegalArgumentException("Question text cannot be blank.");
+        }
+        if (options == null || options.length != 4) {
+            throw new IllegalArgumentException("A question needs exactly 4 options.");
+        }
+        for (String option : options) {
+            if (option == null || option.isBlank()) {
+                throw new IllegalArgumentException("Options cannot be blank.");
+            }
+        }
+        correctOption = Character.toUpperCase(correctOption);
+        if (correctOption < 'A' || correctOption > 'D') {
+            throw new IllegalArgumentException("Correct option must be A, B, C or D.");
+        }
+        this.text = text.trim();
+        this.options = new String[4];
+        for (int i = 0; i < 4; i++) {
+            this.options[i] = options[i].trim();
+        }
+        this.correctOption = correctOption;
+        this.category = (category == null || category.isBlank()) ? "General" : category.trim();
+        this.difficulty = (difficulty == null || difficulty.isBlank()) ? "Easy" : difficulty.trim();
+    }
+
+    public String getText() {
+        return text;
+    }
+
+    public String[] getOptions() {
+        return options.clone();
+    }
+
+    public String getOption(char letter) {
+        return options[Character.toUpperCase(letter) - 'A'];
+    }
+
+    public char getCorrectOption() {
+        return correctOption;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public String getDifficulty() {
+        return difficulty;
+    }
+
+    /** True when the given answer letter matches the correct option. */
+    public boolean isCorrect(char answer) {
+        return Character.toUpperCase(answer) == correctOption;
+    }
+
+    @Override
+    public String toString() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("[").append(category).append(" | ").append(difficulty).append("] ")
+          .append(text).append("\n");
+        char letter = 'A';
+        for (String option : options) {
+            sb.append("  ").append(letter).append(". ").append(option).append("\n");
+            letter++;
+        }
+        sb.append("  Correct answer: ").append(correctOption);
+        return sb.toString();
+    }
+}
