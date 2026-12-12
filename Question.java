@@ -36,7 +36,7 @@ public class Question {
         }
         this.correctOption = correctOption;
         this.category = (category == null || category.isBlank()) ? "General" : category.trim();
-        this.difficulty = (difficulty == null || difficulty.isBlank()) ? "Easy" : difficulty.trim();
+        this.difficulty = normalizeDifficulty(difficulty);
     }
 
     public String getText() {
@@ -61,6 +61,30 @@ public class Question {
 
     public String getDifficulty() {
         return difficulty;
+    }
+
+    /** Normalises Easy/Medium/Hard casing so filters match reliably. */
+    private static String normalizeDifficulty(String difficulty) {
+        if (difficulty == null || difficulty.isBlank()) {
+            return "Easy";
+        }
+        String value = difficulty.trim();
+        if (value.equalsIgnoreCase("easy")) return "Easy";
+        if (value.equalsIgnoreCase("medium")) return "Medium";
+        if (value.equalsIgnoreCase("hard")) return "Hard";
+        return value;
+    }
+
+    /** True when this question belongs to the given category (blank/"All" matches everything). */
+    public boolean matchesCategory(String wanted) {
+        return wanted == null || wanted.isBlank() || wanted.trim().equalsIgnoreCase("All")
+                || category.equalsIgnoreCase(wanted.trim());
+    }
+
+    /** True when this question has the given difficulty (blank/"All" matches everything). */
+    public boolean matchesDifficulty(String wanted) {
+        return wanted == null || wanted.isBlank() || wanted.trim().equalsIgnoreCase("All")
+                || difficulty.equalsIgnoreCase(wanted.trim());
     }
 
     /** True when the given answer letter matches the correct option. */
