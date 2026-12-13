@@ -11,6 +11,9 @@ import java.util.Scanner;
  * Day 2: browse or play by category and difficulty filter, and
  * shuffle the questions before a quiz. The bank starts with sample
  * Java, Python and DSA questions so every filter has something in it.
+ * Day 3: choose Practice mode (instant feedback, no clock) or Timed
+ * mode (per-question time limit, feedback deferred to an end review
+ * with per-question and total times).
  */
 public class QuizApp {
     private static final List<Question> bank = new ArrayList<>();
@@ -184,10 +187,21 @@ public class QuizApp {
         if (shuffle) {
             questions = QuizFilter.shuffled(questions);
         }
+        QuizMode mode = askMode(scanner);
+        int secondsPerQuestion = mode.isTimed() ? askSecondsPerQuestion(scanner) : 0;
+
         System.out.println("\n-- Quiz: " + questions.size() + " questions ("
-                + filterLabel(filters[0], filters[1]) + (shuffle ? ", shuffled" : ", in bank order") + ") --");
+                + filterLabel(filters[0], filters[1]) + (shuffle ? ", shuffled" : ", in bank order")
+                + ", " + mode.getLabel() + " mode"
+                + (mode.isTimed() ? ", " + secondsPerQuestion + "s per question" : "") + ") --");
         System.out.println("Type A, B, C or D for each question. Good luck!");
-        int score = 0;
+        if (mode.isTimed()) {
+            System.out.println("Answers after the time limit count as time outs. "
+                    + "Feedback comes in the review at the end.");
+        }
+
+        List<QuestionResult> results = new ArrayList<>();
+        long quizStart = QuizTimer.start();
         int number = 1;
         for (Question q : questions) {
             System.out.println("\nQ" + number + ". " + q.getText());
@@ -196,25 +210,109 @@ public class QuizApp {
                 System.out.println("  " + letter + ". " + option);
                 letter++;
             }
+            if (mode.isTimed()) {
+                System.out.println("  (time limit: " + secondsPerQuestion + "s)");
+            }
             System.out.print("Your answer: ");
+            long questionStart = QuizTimer.start();
             String answer = scanner.nextLine().trim().toUpperCase();
-            if (answer.length() == 1 && q.isCorrect(answer.charAt(0))) {
-                System.out.println("Correct!");
-                score++;
-            } else if (answer.length() == 1 && answer.charAt(0) >= 'A' && answer.charAt(0) <= 'D') {
-                System.out.println("Wrong. Correct answer: " + q.getCorrectOption()
-                        + ". " + q.getOption(q.getCorrectOption()));
-            } else {
-                System.out.println("Not a valid option — counted as wrong. Correct answer: "
-                        + q.getCorrectOption() + ". " + q.getOption(q.getCorrectOption()));
+            long timeMillis = QuizTimer.elapsedMillis(questionStart);
+            boolean timedOut = mode.isTimed() && QuizTimer.isTimedOut(timeMillis, secondsPerQuestion);
+            char given = answer.length() == 1 ? answer.charAt(0) : '\0';
+            QuestionResult result = new QuestionResult(q, given, timeMillis, timedOut);
+            results.add(result);
+            if (mode.showsInstantFeedback()) {
+                if (result.isCorrect()) {
+                    System.out.println("Correct! (" + QuizTimer.formatSeconds(timeMillis) + ")");
+                } else if (result.getGivenAnswer() != '\0') {
+                    System.out.println("Wrong. Correct answer: " + q.getCorrectOption()
+                            + ". " + q.getOption(q.getCorrectOption())
+                            + " (" + QuizTimer.formatSeconds(timeMillis) + ")");
+                } else {
+                    System.out.println("Not a valid option — counted as wrong. Correct answer: "
+                            + q.getCorrectOption() + ". " + q.getOption(q.getCorrectOption())
+                            + " (" + QuizTimer.formatSeconds(timeMillis) + ")");
+                }
+            } else if (timedOut) {
+                System.out.println("Time out! That took " + QuizTimer.formatSeconds(timeMillis)
+                        + " (limit " + secondsPerQuestion + "s).");
             }
             number++;
         }
-        double percent = 100.0 * score / questions.size();
-        System.out.println("\n===== Result =====");
-        System.out.println("Score: " + score + " / " + questions.size()
+        long totalMillis = QuizTimer.elapsedMillis(quizStart);
+        showResult(results, mode, totalMillis);
+    }
+
+    /** Asks Practice vs Timed; blank input means Practice, invalid input is re-asked. */
+    private static QuizMode askMode(Scanner scanner) {
+        while (true) {
+            System.out.println("Mode: 1. " + QuizMode.PRACTICE.getLabel()
+                    + " (" + QuizMode.PRACTICE.getDescription() + ")");
+            System.out.println("      2. " + QuizMode.TIMED.getLabel()
+                    + " (" + QuizMode.TIMED.getDescription() + ")");
+            System.out.print("Choose mode (Enter for Practice): ");
+            QuizMode mode = QuizMode.fromInput(scanner.nextLine());
+            if (mode != null) {
+                return mode;
+            }
+            System.out.println("Please enter 1 for Practice or 2 for Timed.");
+        }
+    }
+
+    /** Asks the per-question limit for timed mode; blank means the default. */
+    private static int askSecondsPerQuestion(Scanner scanner) {
+        while (true) {
+            System.out.print("Seconds per question (Enter for "
+                    + QuizTimer.DEFAULT_SECONDS_PER_QUESTION + ", "
+                    + QuizTimer.MIN_SECONDS_PER_QUESTION + "-"
+                    + QuizTimer.MAX_SECONDS_PER_QUESTION + "): ");
+            String input = scanner.nextLine().trim();
+            if (input.isBlank()) {
+                return QuizTimer.DEFAULT_SECONDS_PER_QUESTION;
+            }
+            try {
+                int seconds = Integer.parseInt(input);
+                if (QuizTimer.isValidLimit(seconds)) {
+                    return seconds;
+                }
+            } catch (NumberFormatException ignored) {
+                // Fall through to the re-ask message below.
+            }
+            System.out.println("Please enter a whole number between "
+                    + QuizTimer.MIN_SECONDS_PER_QUESTION + " and "
+                    + QuizTimer.MAX_SECONDS_PER_QUESTION + ".");
+        }
+    }
+
+    /** Score, grade, timing summary, and (in timed mode) the full review. */
+    private static void showResult(List<QuestionResult> results, QuizMode mode, long totalMillis) {
+        int score = 0;
+        int timeouts = 0;
+        for (QuestionResult result : results) {
+            if (result.isCorrect()) {
+                score++;
+            }
+            if (result.isTimedOut()) {
+                timeouts++;
+            }
+        }
+        double percent = results.isEmpty() ? 0 : 100.0 * score / results.size();
+        System.out.println("\n===== Result (" + mode.getLabel() + " mode) =====");
+        System.out.println("Score: " + score + " / " + results.size()
                 + " (" + String.format("%.0f", percent) + "%)");
         System.out.println("Grade: " + gradeFor(percent));
+        System.out.println("Total time: " + QuizTimer.formatDuration(totalMillis)
+                + " (average " + QuizTimer.formatSeconds(
+                        QuizTimer.averageMillis(totalMillis, results.size())) + " per question)");
+        if (mode.isTimed()) {
+            System.out.println("Time outs: " + timeouts);
+            System.out.println("\n-- Review --");
+            int number = 1;
+            for (QuestionResult result : results) {
+                System.out.println(result.reviewLine(number));
+                number++;
+            }
+        }
     }
 
     private static String gradeFor(double percent) {
