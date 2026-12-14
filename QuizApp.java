@@ -1,3 +1,6 @@
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -14,14 +17,18 @@ import java.util.Scanner;
  * Day 3: choose Practice mode (instant feedback, no clock) or Timed
  * mode (per-question time limit, feedback deferred to an end review
  * with per-question and total times).
+ * Day 4: the question bank is saved to and loaded from questions.csv —
+ * loaded on startup when the file exists (sample questions otherwise),
+ * auto-saved after every added question, with manual save/load in the menu.
  */
 public class QuizApp {
     private static final List<Question> bank = new ArrayList<>();
+    private static final Path BANK_FILE = Path.of(QuestionStorage.DEFAULT_FILE);
 
     public static void main(String[] args) {
-        seedSampleQuestions();
-        Scanner scanner = new Scanner(System.in);
         System.out.println("===== Quiz Application =====");
+        loadBankOnStartup();
+        Scanner scanner = new Scanner(System.in);
         try {
             while (true) {
                 System.out.println();
@@ -30,7 +37,9 @@ public class QuizApp {
                 System.out.println("2. List all questions");
                 System.out.println("3. List by category / difficulty");
                 System.out.println("4. Take a quiz");
-                System.out.println("5. Exit");
+                System.out.println("5. Save question bank to " + QuestionStorage.DEFAULT_FILE);
+                System.out.println("6. Load question bank from " + QuestionStorage.DEFAULT_FILE);
+                System.out.println("7. Exit");
                 System.out.print("Choose an option: ");
                 String choice = scanner.nextLine().trim();
                 switch (choice) {
@@ -38,11 +47,13 @@ public class QuizApp {
                     case "2" -> listQuestions();
                     case "3" -> listFiltered(scanner);
                     case "4" -> takeQuiz(scanner);
-                    case "5", "0", "exit", "quit" -> {
+                    case "5" -> saveBank();
+                    case "6" -> loadBank();
+                    case "7", "0", "exit", "quit" -> {
                         System.out.println("Thanks for playing. Goodbye!");
                         return;
                     }
-                    default -> System.out.println("Invalid option. Please choose 1-5.");
+                    default -> System.out.println("Invalid option. Please choose 1-7.");
                 }
             }
         } catch (NoSuchElementException e) {
@@ -112,9 +123,99 @@ public class QuizApp {
         try {
             bank.add(new Question(text, options, answer.charAt(0), category, difficulty));
             System.out.println("Question added. Bank now has " + bank.size() + " questions.");
+            saveBankQuietly();
         } catch (IllegalArgumentException e) {
             System.out.println("Could not add question: " + e.getMessage());
         }
+    }
+
+
+    /**
+     * On startup, load questions.csv when it exists and holds at least one
+     * valid question; otherwise start from the sample questions so the app
+     * is playable on first run.
+     */
+    private static void loadBankOnStartup() {
+        if (Files.exists(BANK_FILE)) {
+            try {
+                QuestionStorage.LoadResult result = QuestionStorage.load(BANK_FILE);
+                if (!result.questions().isEmpty()) {
+                    bank.addAll(result.questions());
+                    System.out.println("Loaded " + bank.size() + " questions from "
+                            + QuestionStorage.DEFAULT_FILE
+                            + skippedNote(result.skippedRows()) + ".");
+                    return;
+                }
+                System.out.println(QuestionStorage.DEFAULT_FILE
+                        + " has no valid questions, so the sample questions were loaded instead.");
+            } catch (IOException e) {
+                System.out.println("Could not read " + QuestionStorage.DEFAULT_FILE
+                        + " (" + e.getMessage() + "), so the sample questions were loaded instead.");
+            }
+        } else {
+            System.out.println("No " + QuestionStorage.DEFAULT_FILE
+                    + " found, so the sample questions were loaded. "
+                    + "Use option 5 to save the bank to a file.");
+        }
+        seedSampleQuestions();
+    }
+
+    /** Menu option 5: save the whole bank, reporting success or the failure. */
+    private static void saveBank() {
+        try {
+            QuestionStorage.save(bank, BANK_FILE);
+            System.out.println("Saved " + bank.size() + " questions to "
+                    + QuestionStorage.DEFAULT_FILE + ".");
+        } catch (IOException e) {
+            System.out.println("Could not save to " + QuestionStorage.DEFAULT_FILE
+                    + ": " + e.getMessage());
+        }
+    }
+
+    /** Auto-save after adding a question; a failure only warns, the question stays in memory. */
+    private static void saveBankQuietly() {
+        try {
+            QuestionStorage.save(bank, BANK_FILE);
+            System.out.println("Bank saved to " + QuestionStorage.DEFAULT_FILE + ".");
+        } catch (IOException e) {
+            System.out.println("Warning: question kept in memory, but saving to "
+                    + QuestionStorage.DEFAULT_FILE + " failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Menu option 6: reload the bank from the file. The current bank is
+     * only replaced when the file yields at least one valid question, so a
+     * broken or empty file can never wipe out the questions in memory.
+     */
+    private static void loadBank() {
+        if (!Files.exists(BANK_FILE)) {
+            System.out.println("No " + QuestionStorage.DEFAULT_FILE
+                    + " found. Save the bank first with option 5.");
+            return;
+        }
+        try {
+            QuestionStorage.LoadResult result = QuestionStorage.load(BANK_FILE);
+            if (result.questions().isEmpty()) {
+                System.out.println("No valid questions in " + QuestionStorage.DEFAULT_FILE
+                        + skippedNote(result.skippedRows())
+                        + ". The current bank was kept unchanged.");
+                return;
+            }
+            bank.clear();
+            bank.addAll(result.questions());
+            System.out.println("Loaded " + bank.size() + " questions from "
+                    + QuestionStorage.DEFAULT_FILE
+                    + skippedNote(result.skippedRows()) + ".");
+        } catch (IOException e) {
+            System.out.println("Could not load from " + QuestionStorage.DEFAULT_FILE
+                    + ": " + e.getMessage() + ". The current bank was kept unchanged.");
+        }
+    }
+
+    private static String skippedNote(int skippedRows) {
+        return skippedRows == 0 ? "" : " (" + skippedRows + " invalid row"
+                + (skippedRows == 1 ? "" : "s") + " skipped)";
     }
 
     private static void listQuestions() {
