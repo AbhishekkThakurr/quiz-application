@@ -1,0 +1,9 @@
+text,optionA,optionB,optionC,optionD,correctOption,category,difficulty
+Which keyword is used to create an object in Java?,class,new,this,void,B,Java,Easy
+What is the size of an int in Java?,2 bytes,4 bytes,8 bytes,Depends on the platform,B,Java,Easy
+Which of these is NOT a Java access modifier?,public,private,protected,friend,D,Java,Medium
+Which Java collection does NOT allow duplicate elements?,ArrayList,HashSet,LinkedList,Vector,B,Java,Hard
+Which symbol starts a single-line comment in Python?,//,#,/*,--,B,Python,Easy
+"What does len([10, 20, 30]) return in Python?",2,3,30,60,B,Python,Medium
+"Which data structure follows Last In, First Out (LIFO)?",Queue,Stack,Array,Graph,B,DSA,Easy
+What is the time complexity of binary search on a sorted array?,O(n),O(n log n),O(log n),O(1),C,DSA,Hard
