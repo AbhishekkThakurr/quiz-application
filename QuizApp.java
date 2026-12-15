@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.time.LocalDateTime;
 import java.util.Scanner;
 
 /**
@@ -20,26 +21,35 @@ import java.util.Scanner;
  * Day 4: the question bank is saved to and loaded from questions.csv —
  * loaded on startup when the file exists (sample questions otherwise),
  * auto-saved after every added question, with manual save/load in the menu.
+ * Day 5: every finished quiz is recorded under the player's name and
+ * appended to results.csv; the menu shows the results history (most
+ * recent first, with averages) and a top-10 leaderboard.
  */
 public class QuizApp {
     private static final List<Question> bank = new ArrayList<>();
+    private static final List<QuizAttempt> history = new ArrayList<>();
     private static final Path BANK_FILE = Path.of(QuestionStorage.DEFAULT_FILE);
+    private static final Path RESULTS_FILE = Path.of(ResultStorage.DEFAULT_FILE);
 
     public static void main(String[] args) {
         System.out.println("===== Quiz Application =====");
         loadBankOnStartup();
+        loadHistoryOnStartup();
         Scanner scanner = new Scanner(System.in);
         try {
             while (true) {
                 System.out.println();
-                System.out.println("Questions in bank: " + bank.size());
+                System.out.println("Questions in bank: " + bank.size()
+                        + " | Results saved: " + history.size());
                 System.out.println("1. Add a question");
                 System.out.println("2. List all questions");
                 System.out.println("3. List by category / difficulty");
                 System.out.println("4. Take a quiz");
                 System.out.println("5. Save question bank to " + QuestionStorage.DEFAULT_FILE);
                 System.out.println("6. Load question bank from " + QuestionStorage.DEFAULT_FILE);
-                System.out.println("7. Exit");
+                System.out.println("7. Results history");
+                System.out.println("8. Leaderboard (top 10)");
+                System.out.println("9. Exit");
                 System.out.print("Choose an option: ");
                 String choice = scanner.nextLine().trim();
                 switch (choice) {
@@ -49,11 +59,13 @@ public class QuizApp {
                     case "4" -> takeQuiz(scanner);
                     case "5" -> saveBank();
                     case "6" -> loadBank();
-                    case "7", "0", "exit", "quit" -> {
+                    case "7" -> showHistory();
+                    case "8" -> showLeaderboard();
+                    case "9", "0", "exit", "quit" -> {
                         System.out.println("Thanks for playing. Goodbye!");
                         return;
                     }
-                    default -> System.out.println("Invalid option. Please choose 1-7.");
+                    default -> System.out.println("Invalid option. Please choose 1-9.");
                 }
             }
         } catch (NoSuchElementException e) {
@@ -276,6 +288,8 @@ public class QuizApp {
             return;
         }
         System.out.println("\n-- Take a quiz --");
+        System.out.print("Your name (press Enter for " + QuizAttempt.DEFAULT_PLAYER + "): ");
+        String playerName = scanner.nextLine().trim();
         String[] filters = askFilters(scanner);
         List<Question> questions = QuizFilter.filter(bank, filters[0], filters[1]);
         if (questions.isEmpty()) {
@@ -341,7 +355,110 @@ public class QuizApp {
             number++;
         }
         long totalMillis = QuizTimer.elapsedMillis(quizStart);
-        showResult(results, mode, totalMillis);
+        int score = 0;
+        int timeouts = 0;
+        for (QuestionResult result : results) {
+            if (result.isCorrect()) {
+                score++;
+            }
+            if (result.isTimedOut()) {
+                timeouts++;
+            }
+        }
+        showResult(results, mode, totalMillis, score, timeouts);
+        recordAttempt(playerName, mode, filters, score, results.size(),
+                totalMillis, timeouts);
+    }
+
+    /** Saves a finished quiz to the history and results.csv, then shows its rank. */
+    private static void recordAttempt(String playerName, QuizMode mode, String[] filters,
+                                      int score, int totalQuestions,
+                                      long totalMillis, int timeouts) {
+        QuizAttempt attempt = new QuizAttempt(playerName, LocalDateTime.now(),
+                mode.getLabel(),
+                filters[0].isBlank() ? "All" : filters[0],
+                filters[1].isBlank() ? "All" : filters[1],
+                score, totalQuestions, totalMillis, timeouts);
+        history.add(attempt);
+        try {
+            ResultStorage.append(attempt, RESULTS_FILE);
+            System.out.println("Result saved to " + ResultStorage.DEFAULT_FILE
+                    + " for " + attempt.getPlayerName() + ".");
+        } catch (IOException e) {
+            System.out.println("Warning: result kept in memory, but saving to "
+                    + ResultStorage.DEFAULT_FILE + " failed: " + e.getMessage());
+        }
+        int rank = ResultStorage.rankOf(history, attempt);
+        if (rank > 0) {
+            System.out.println("Leaderboard rank: #" + rank + " of " + history.size()
+                    + " saved result" + (history.size() == 1 ? "" : "s") + ".");
+        }
+    }
+
+    /** Loads results.csv on startup when it exists; a bad file never stops the app. */
+    private static void loadHistoryOnStartup() {
+        if (!Files.exists(RESULTS_FILE)) {
+            return;
+        }
+        try {
+            ResultStorage.LoadResult result = ResultStorage.load(RESULTS_FILE);
+            history.addAll(result.attempts());
+            if (!history.isEmpty() || result.skippedRows() > 0) {
+                System.out.println("Loaded " + history.size() + " past result"
+                        + (history.size() == 1 ? "" : "s") + " from "
+                        + ResultStorage.DEFAULT_FILE
+                        + skippedNote(result.skippedRows()) + ".");
+            }
+        } catch (IOException e) {
+            System.out.println("Could not read " + ResultStorage.DEFAULT_FILE
+                    + " (" + e.getMessage() + "); results history starts empty.");
+        }
+    }
+
+    /** Menu option 7: most recent attempts first, with overall averages. */
+    private static void showHistory() {
+        System.out.println("\n-- Results history (" + history.size() + " saved) --");
+        if (history.isEmpty()) {
+            System.out.println("No results yet. Take a quiz from option 4 and it will be saved here.");
+            return;
+        }
+        double percentSum = 0;
+        double best = 0;
+        int questionsAnswered = 0;
+        for (QuizAttempt attempt : history) {
+            percentSum += attempt.getPercent();
+            best = Math.max(best, attempt.getPercent());
+            questionsAnswered += attempt.getTotalQuestions();
+        }
+        System.out.println("Average score: " + String.format("%.0f", percentSum / history.size())
+                + "% | Best: " + String.format("%.0f", best)
+                + "% | Questions answered: " + questionsAnswered);
+        int shown = Math.min(history.size(), 20);
+        System.out.println("Most recent " + shown + ":");
+        for (int i = 0; i < shown; i++) {
+            System.out.println((i + 1) + ". " + history.get(history.size() - 1 - i).summaryLine());
+        }
+    }
+
+    /** Menu option 8: top 10 attempts, best percentage first. */
+    private static void showLeaderboard() {
+        System.out.println("\n-- Leaderboard (top 10 of " + history.size() + ") --");
+        if (history.isEmpty()) {
+            System.out.println("No results yet. Take a quiz from option 4 to get on the board.");
+            return;
+        }
+        List<QuizAttempt> top = ResultStorage.leaderboard(history, 10);
+        int rank = 1;
+        for (QuizAttempt attempt : top) {
+            System.out.println(rank + ". " + attempt.getPlayerName()
+                    + " — " + attempt.getScore() + "/" + attempt.getTotalQuestions()
+                    + " (" + String.format("%.0f", attempt.getPercent()) + "%) | "
+                    + attempt.getMode() + " | " + attempt.getCategory()
+                    + " | " + attempt.getDifficulty()
+                    + " | " + QuizTimer.formatDuration(attempt.getTotalTimeMillis())
+                    + " | " + attempt.displayTime());
+            rank++;
+        }
     }
 
     /** Asks Practice vs Timed; blank input means Practice, invalid input is re-asked. */
@@ -386,22 +503,13 @@ public class QuizApp {
     }
 
     /** Score, grade, timing summary, and (in timed mode) the full review. */
-    private static void showResult(List<QuestionResult> results, QuizMode mode, long totalMillis) {
-        int score = 0;
-        int timeouts = 0;
-        for (QuestionResult result : results) {
-            if (result.isCorrect()) {
-                score++;
-            }
-            if (result.isTimedOut()) {
-                timeouts++;
-            }
-        }
+    private static void showResult(List<QuestionResult> results, QuizMode mode,
+                                   long totalMillis, int score, int timeouts) {
         double percent = results.isEmpty() ? 0 : 100.0 * score / results.size();
         System.out.println("\n===== Result (" + mode.getLabel() + " mode) =====");
         System.out.println("Score: " + score + " / " + results.size()
                 + " (" + String.format("%.0f", percent) + "%)");
-        System.out.println("Grade: " + gradeFor(percent));
+        System.out.println("Grade: " + QuizAttempt.gradeFor(percent));
         System.out.println("Total time: " + QuizTimer.formatDuration(totalMillis)
                 + " (average " + QuizTimer.formatSeconds(
                         QuizTimer.averageMillis(totalMillis, results.size())) + " per question)");
@@ -416,10 +524,4 @@ public class QuizApp {
         }
     }
 
-    private static String gradeFor(double percent) {
-        if (percent >= 90) return "Excellent!";
-        if (percent >= 70) return "Good job!";
-        if (percent >= 50) return "Fair — keep practising.";
-        return "Needs more practice.";
-    }
 }
