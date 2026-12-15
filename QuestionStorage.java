@@ -16,7 +16,9 @@ import java.util.List;
  * CSV rules, so a question like "Last In, First Out (LIFO)?" survives
  * the round trip. The loader reads the whole file character by character
  * for the same reason, and skips rows it cannot turn into a valid
- * Question instead of failing the whole load.
+ * Question instead of failing the whole load. The CSV quoting/parsing
+ * helpers are package-private so ResultStorage (Day 5) reuses them
+ * instead of keeping a second copy of the CSV rules.
  */
 public class QuestionStorage {
     public static final String DEFAULT_FILE = "questions.csv";
@@ -95,7 +97,7 @@ public class QuestionStorage {
         }
     }
 
-    private static boolean isBlankRow(List<String> row) {
+    static boolean isBlankRow(List<String> row) {
         return row.size() == 1 && row.get(0).isBlank();
     }
 
@@ -106,7 +108,7 @@ public class QuestionStorage {
     }
 
     /** Quotes a field when it contains a comma, quote or line break. */
-    private static String csvField(String value) {
+    static String csvField(String value) {
         if (value.contains(",") || value.contains("\"")
                 || value.contains("\n") || value.contains("\r")) {
             return '"' + value.replace("\"", "\"\"") + '"';
@@ -115,7 +117,7 @@ public class QuestionStorage {
     }
 
     /** Splits CSV text into rows of fields, honouring quoted fields. */
-    private static List<List<String>> parseCsv(String content) {
+    static List<List<String>> parseCsv(String content) {
         List<List<String>> rows = new ArrayList<>();
         List<String> row = new ArrayList<>();
         StringBuilder field = new StringBuilder();
