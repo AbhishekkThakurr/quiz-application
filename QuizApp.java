@@ -24,6 +24,10 @@ import java.util.Scanner;
  * Day 5: every finished quiz is recorded under the player's name and
  * appended to results.csv; the menu shows the results history (most
  * recent first, with averages) and a top-10 leaderboard.
+ * Day 6: edit and delete questions from the bank (Enter keeps the
+ * current value while editing, delete asks for confirmation), stricter
+ * validation (duplicate questions/options and unknown difficulties are
+ * rejected), and a grouped menu.
  */
 public class QuizApp {
     private static final List<Question> bank = new ArrayList<>();
@@ -41,31 +45,38 @@ public class QuizApp {
                 System.out.println();
                 System.out.println("Questions in bank: " + bank.size()
                         + " | Results saved: " + history.size());
+                System.out.println("-- Question bank --");
                 System.out.println("1. Add a question");
                 System.out.println("2. List all questions");
                 System.out.println("3. List by category / difficulty");
-                System.out.println("4. Take a quiz");
-                System.out.println("5. Save question bank to " + QuestionStorage.DEFAULT_FILE);
-                System.out.println("6. Load question bank from " + QuestionStorage.DEFAULT_FILE);
-                System.out.println("7. Results history");
-                System.out.println("8. Leaderboard (top 10)");
-                System.out.println("9. Exit");
+                System.out.println("4. Edit a question");
+                System.out.println("5. Delete a question");
+                System.out.println("6. Save question bank to " + QuestionStorage.DEFAULT_FILE);
+                System.out.println("7. Load question bank from " + QuestionStorage.DEFAULT_FILE);
+                System.out.println("-- Quiz --");
+                System.out.println("8. Take a quiz");
+                System.out.println("-- Results --");
+                System.out.println("9. Results history");
+                System.out.println("10. Leaderboard (top 10)");
+                System.out.println("11. Exit");
                 System.out.print("Choose an option: ");
                 String choice = scanner.nextLine().trim();
                 switch (choice) {
                     case "1" -> addQuestion(scanner);
                     case "2" -> listQuestions();
                     case "3" -> listFiltered(scanner);
-                    case "4" -> takeQuiz(scanner);
-                    case "5" -> saveBank();
-                    case "6" -> loadBank();
-                    case "7" -> showHistory();
-                    case "8" -> showLeaderboard();
-                    case "9", "0", "exit", "quit" -> {
+                    case "4" -> editQuestion(scanner);
+                    case "5" -> deleteQuestion(scanner);
+                    case "6" -> saveBank();
+                    case "7" -> loadBank();
+                    case "8" -> takeQuiz(scanner);
+                    case "9" -> showHistory();
+                    case "10" -> showLeaderboard();
+                    case "11", "0", "exit", "quit" -> {
                         System.out.println("Thanks for playing. Goodbye!");
                         return;
                     }
-                    default -> System.out.println("Invalid option. Please choose 1-9.");
+                    default -> System.out.println("Invalid option. Please choose 1-11.");
                 }
             }
         } catch (NoSuchElementException e) {
@@ -111,6 +122,11 @@ public class QuizApp {
             System.out.println("Question text cannot be blank.");
             return;
         }
+        if (InputValidator.isDuplicateQuestion(bank, text, -1)) {
+            System.out.println("That question is already in the bank. "
+                    + "Use option 4 to edit it instead.");
+            return;
+        }
         String[] options = new String[4];
         char letter = 'A';
         for (int i = 0; i < 4; i++) {
@@ -122,6 +138,11 @@ public class QuizApp {
             }
             letter++;
         }
+        if (InputValidator.hasDuplicateOptions(options)) {
+            System.out.println("Options must all be different — "
+                    + "two options have the same text.");
+            return;
+        }
         System.out.print("Correct option (A/B/C/D): ");
         String answer = scanner.nextLine().trim().toUpperCase();
         if (answer.length() != 1 || answer.charAt(0) < 'A' || answer.charAt(0) > 'D') {
@@ -132,6 +153,10 @@ public class QuizApp {
         String category = scanner.nextLine().trim();
         System.out.print("Difficulty — Easy / Medium / Hard (press Enter for Easy): ");
         String difficulty = scanner.nextLine().trim();
+        if (!difficulty.isBlank() && !InputValidator.isValidDifficulty(difficulty)) {
+            System.out.println("Difficulty must be Easy, Medium or Hard.");
+            return;
+        }
         try {
             bank.add(new Question(text, options, answer.charAt(0), category, difficulty));
             System.out.println("Question added. Bank now has " + bank.size() + " questions.");
@@ -141,6 +166,138 @@ public class QuizApp {
         }
     }
 
+
+    /** Compact numbered list used to pick a question for edit/delete. */
+    private static void listQuestionTitles() {
+        for (int i = 0; i < bank.size(); i++) {
+            Question q = bank.get(i);
+            System.out.println((i + 1) + ". [" + q.getCategory() + " | "
+                    + q.getDifficulty() + "] " + q.getText());
+        }
+    }
+
+    /**
+     * Asks which question to work on. Returns its index, or -1 when the
+     * bank is empty, the user cancels with 0/blank, or the number typed
+     * is not a valid question number.
+     */
+    private static int askQuestionIndex(Scanner scanner, String action) {
+        if (bank.isEmpty()) {
+            System.out.println("No questions yet. Add one from option 1.");
+            return -1;
+        }
+        listQuestionTitles();
+        System.out.print("Question number to " + action
+                + " (1-" + bank.size() + ", 0 to cancel): ");
+        String input = scanner.nextLine().trim();
+        if (input.isBlank() || input.equals("0")) {
+            System.out.println("Cancelled.");
+            return -1;
+        }
+        int index = InputValidator.parseQuestionIndex(input, bank.size());
+        if (index < 0) {
+            System.out.println("Please enter a whole number between 1 and "
+                    + bank.size() + ".");
+        }
+        return index;
+    }
+
+    /**
+     * Menu option 4: edit one question. Pressing Enter at any prompt
+     * keeps the current value; the edited question is only stored when
+     * every field validates, so a bad edit never corrupts the bank.
+     */
+    private static void editQuestion(Scanner scanner) {
+        System.out.println("\n-- Edit a question --");
+        int index = askQuestionIndex(scanner, "edit");
+        if (index < 0) {
+            return;
+        }
+        Question current = bank.get(index);
+        System.out.println("\nCurrent question:");
+        System.out.println(current);
+        System.out.println("Press Enter at any prompt to keep the current value.");
+
+        System.out.print("Question text [" + current.getText() + "]: ");
+        String text = scanner.nextLine().trim();
+        if (text.isBlank()) {
+            text = current.getText();
+        } else if (InputValidator.isDuplicateQuestion(bank, text, index)) {
+            System.out.println("Another question already has that text. Edit cancelled.");
+            return;
+        }
+
+        String[] options = current.getOptions();
+        char letter = 'A';
+        for (int i = 0; i < 4; i++) {
+            System.out.print("Option " + letter + " [" + options[i] + "]: ");
+            String option = scanner.nextLine().trim();
+            if (!option.isBlank()) {
+                options[i] = option;
+            }
+            letter++;
+        }
+        if (InputValidator.hasDuplicateOptions(options)) {
+            System.out.println("Options must all be different — "
+                    + "two options have the same text. Edit cancelled.");
+            return;
+        }
+
+        System.out.print("Correct option (A/B/C/D) [" + current.getCorrectOption() + "]: ");
+        String answer = scanner.nextLine().trim().toUpperCase();
+        char correct = current.getCorrectOption();
+        if (!answer.isBlank()) {
+            if (answer.length() != 1 || answer.charAt(0) < 'A' || answer.charAt(0) > 'D') {
+                System.out.println("Correct option must be A, B, C or D. Edit cancelled.");
+                return;
+            }
+            correct = answer.charAt(0);
+        }
+
+        System.out.print("Category [" + current.getCategory() + "]: ");
+        String category = scanner.nextLine().trim();
+        if (category.isBlank()) {
+            category = current.getCategory();
+        }
+
+        System.out.print("Difficulty — Easy / Medium / Hard ["
+                + current.getDifficulty() + "]: ");
+        String difficulty = scanner.nextLine().trim();
+        if (difficulty.isBlank()) {
+            difficulty = current.getDifficulty();
+        } else if (!InputValidator.isValidDifficulty(difficulty)) {
+            System.out.println("Difficulty must be Easy, Medium or Hard. Edit cancelled.");
+            return;
+        }
+
+        try {
+            bank.set(index, new Question(text, options, correct, category, difficulty));
+            System.out.println("Question " + (index + 1) + " updated.");
+            saveBankQuietly();
+        } catch (IllegalArgumentException e) {
+            System.out.println("Could not update question: " + e.getMessage());
+        }
+    }
+
+    /** Menu option 5: delete one question, after an explicit yes. */
+    private static void deleteQuestion(Scanner scanner) {
+        System.out.println("\n-- Delete a question --");
+        int index = askQuestionIndex(scanner, "delete");
+        if (index < 0) {
+            return;
+        }
+        Question target = bank.get(index);
+        System.out.println("\n" + target);
+        System.out.print("Delete this question? (y/N): ");
+        if (!InputValidator.isYes(scanner.nextLine())) {
+            System.out.println("Not deleted.");
+            return;
+        }
+        bank.remove(index);
+        System.out.println("Question deleted. Bank now has " + bank.size()
+                + " question" + (bank.size() == 1 ? "" : "s") + ".");
+        saveBankQuietly();
+    }
 
     /**
      * On startup, load questions.csv when it exists and holds at least one
@@ -167,12 +324,12 @@ public class QuizApp {
         } else {
             System.out.println("No " + QuestionStorage.DEFAULT_FILE
                     + " found, so the sample questions were loaded. "
-                    + "Use option 5 to save the bank to a file.");
+                    + "Use option 6 to save the bank to a file.");
         }
         seedSampleQuestions();
     }
 
-    /** Menu option 5: save the whole bank, reporting success or the failure. */
+    /** Menu option 6: save the whole bank, reporting success or the failure. */
     private static void saveBank() {
         try {
             QuestionStorage.save(bank, BANK_FILE);
@@ -184,7 +341,7 @@ public class QuizApp {
         }
     }
 
-    /** Auto-save after adding a question; a failure only warns, the question stays in memory. */
+    /** Auto-save after adding, editing or deleting a question; a failure only warns, the question stays in memory. */
     private static void saveBankQuietly() {
         try {
             QuestionStorage.save(bank, BANK_FILE);
@@ -196,14 +353,14 @@ public class QuizApp {
     }
 
     /**
-     * Menu option 6: reload the bank from the file. The current bank is
+     * Menu option 7: reload the bank from the file. The current bank is
      * only replaced when the file yields at least one valid question, so a
      * broken or empty file can never wipe out the questions in memory.
      */
     private static void loadBank() {
         if (!Files.exists(BANK_FILE)) {
             System.out.println("No " + QuestionStorage.DEFAULT_FILE
-                    + " found. Save the bank first with option 5.");
+                    + " found. Save the bank first with option 6.");
             return;
         }
         try {
@@ -415,11 +572,11 @@ public class QuizApp {
         }
     }
 
-    /** Menu option 7: most recent attempts first, with overall averages. */
+    /** Menu option 9: most recent attempts first, with overall averages. */
     private static void showHistory() {
         System.out.println("\n-- Results history (" + history.size() + " saved) --");
         if (history.isEmpty()) {
-            System.out.println("No results yet. Take a quiz from option 4 and it will be saved here.");
+            System.out.println("No results yet. Take a quiz from option 8 and it will be saved here.");
             return;
         }
         double percentSum = 0;
@@ -440,11 +597,11 @@ public class QuizApp {
         }
     }
 
-    /** Menu option 8: top 10 attempts, best percentage first. */
+    /** Menu option 10: top 10 attempts, best percentage first. */
     private static void showLeaderboard() {
         System.out.println("\n-- Leaderboard (top 10 of " + history.size() + ") --");
         if (history.isEmpty()) {
-            System.out.println("No results yet. Take a quiz from option 4 to get on the board.");
+            System.out.println("No results yet. Take a quiz from option 8 to get on the board.");
             return;
         }
         List<QuizAttempt> top = ResultStorage.leaderboard(history, 10);
