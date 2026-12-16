@@ -25,6 +25,15 @@ public class Question {
                 throw new IllegalArgumentException("Options cannot be blank.");
             }
         }
+        if (InputValidator.hasDuplicateOptions(options)) {
+            throw new IllegalArgumentException(
+                    "Options must all be different — two options have the same text.");
+        }
+        if (difficulty != null && !difficulty.isBlank()
+                && !InputValidator.isValidDifficulty(difficulty)) {
+            throw new IllegalArgumentException(
+                    "Difficulty must be Easy, Medium or Hard.");
+        }
         correctOption = Character.toUpperCase(correctOption);
         if (correctOption < 'A' || correctOption > 'D') {
             throw new IllegalArgumentException("Correct option must be A, B, C or D.");
