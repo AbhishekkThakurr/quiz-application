@@ -28,6 +28,9 @@ import java.util.Scanner;
  * current value while editing, delete asks for confirmation), stricter
  * validation (duplicate questions/options and unknown difficulties are
  * rejected), and a grouped menu.
+ * Day 7: final polish — the sample bank now lives in SampleData
+ * (twenty questions across Java, Python, DSA and DBMS, mirrored in
+ * questions.csv) so every filter is playable on first run.
  */
 public class QuizApp {
     private static final List<Question> bank = new ArrayList<>();
@@ -88,30 +91,7 @@ public class QuizApp {
 
     /** Starter questions across categories/difficulties so filters work on first run. */
     private static void seedSampleQuestions() {
-        bank.add(new Question(
-                "Which keyword is used to create an object in Java?",
-                new String[]{"class", "new", "this", "void"}, 'B', "Java", "Easy"));
-        bank.add(new Question(
-                "What is the size of an int in Java?",
-                new String[]{"2 bytes", "4 bytes", "8 bytes", "Depends on the platform"}, 'B', "Java", "Easy"));
-        bank.add(new Question(
-                "Which of these is NOT a Java access modifier?",
-                new String[]{"public", "private", "protected", "friend"}, 'D', "Java", "Medium"));
-        bank.add(new Question(
-                "Which Java collection does NOT allow duplicate elements?",
-                new String[]{"ArrayList", "HashSet", "LinkedList", "Vector"}, 'B', "Java", "Hard"));
-        bank.add(new Question(
-                "Which symbol starts a single-line comment in Python?",
-                new String[]{"//", "#", "/*", "--"}, 'B', "Python", "Easy"));
-        bank.add(new Question(
-                "What does len([10, 20, 30]) return in Python?",
-                new String[]{"2", "3", "30", "60"}, 'B', "Python", "Medium"));
-        bank.add(new Question(
-                "Which data structure follows Last In, First Out (LIFO)?",
-                new String[]{"Queue", "Stack", "Array", "Graph"}, 'B', "DSA", "Easy"));
-        bank.add(new Question(
-                "What is the time complexity of binary search on a sorted array?",
-                new String[]{"O(n)", "O(n log n)", "O(log n)", "O(1)"}, 'C', "DSA", "Hard"));
+        bank.addAll(SampleData.create());
     }
 
     private static void addQuestion(Scanner scanner) {
