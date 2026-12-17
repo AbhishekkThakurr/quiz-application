@@ -2,8 +2,20 @@ text,optionA,optionB,optionC,optionD,correctOption,category,difficulty
 Which keyword is used to create an object in Java?,class,new,this,void,B,Java,Easy
 What is the size of an int in Java?,2 bytes,4 bytes,8 bytes,Depends on the platform,B,Java,Easy
 Which of these is NOT a Java access modifier?,public,private,protected,friend,D,Java,Medium
+Which method signature starts a Java program?,public void start(),public static void main(String[] args),static main(),public main(String args),B,Java,Medium
 Which Java collection does NOT allow duplicate elements?,ArrayList,HashSet,LinkedList,Vector,B,Java,Hard
 Which symbol starts a single-line comment in Python?,//,#,/*,--,B,Python,Easy
+Which keyword defines a function in Python?,func,def,function,lambda,B,Python,Easy
 "What does len([10, 20, 30]) return in Python?",2,3,30,60,B,Python,Medium
+What does 2 ** 3 evaluate to in Python?,6,8,9,23,B,Python,Medium
+Which of these Python types is immutable?,list,dict,tuple,set,C,Python,Hard
 "Which data structure follows Last In, First Out (LIFO)?",Queue,Stack,Array,Graph,B,DSA,Easy
+"Which data structure follows First In, First Out (FIFO)?",Stack,Queue,Tree,Graph,B,DSA,Easy
+What is the worst-case time complexity of bubble sort?,O(n),O(n log n),O(n^2),O(1),C,DSA,Medium
+"Which binary tree traversal follows root, left, right order?",Inorder,Preorder,Postorder,Reverse inorder,B,DSA,Medium
 What is the time complexity of binary search on a sorted array?,O(n),O(n log n),O(log n),O(1),C,DSA,Hard
+Which SQL command retrieves data from a table?,INSERT,SELECT,UPDATE,DELETE,B,DBMS,Easy
+"In ACID, what does the A stand for?",Atomicity,Availability,Accuracy,Aggregation,A,DBMS,Easy
+What does a primary key do?,Allows duplicate values,Can be null in every row,Uniquely identifies each row,Sorts the table automatically,C,DBMS,Medium
+Which join returns only the rows that match in both tables?,LEFT JOIN,INNER JOIN,CROSS JOIN,FULL OUTER JOIN,B,DBMS,Medium
+Which normal form removes transitive dependencies?,1NF,2NF,3NF,Denormalised form,C,DBMS,Hard
